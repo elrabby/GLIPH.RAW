@@ -1,0 +1,2915 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>GLYPH.RAW — Reactive ASCII Instrument</title>
+  <meta name="description" content="Museum-grade reactive ASCII video & camera instrument." />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="GLYPH.RAW" />
+  <meta name="theme-color" content="#060607" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23060607'/%3E%3Crect x='10' y='10' width='44' height='44' rx='8' fill='none' stroke='%23F2F0EA' stroke-width='2' stroke-opacity='0.35'/%3E%3Ccircle cx='32' cy='32' r='8' fill='%23FF2E00'/%3E%3Cpath d='M16 20h6v-4h-6v4zm26 0h6v-4h-6v4zM16 48h6v-4h-6v4zm26 0h6v-4h-6v4z' fill='%23F2F0EA'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --bg: #060607;
+      --ink: #F2F0EA;
+      --ink-dim: rgba(242, 240, 234, 0.56);
+      --ink-faint: rgba(242, 240, 234, 0.28);
+      --signal: #FF2E00;
+      --signal-glow: rgba(255, 46, 0, 0.45);
+      --hairline: rgba(255, 255, 255, 0.12);
+      --hairline-strong: rgba(255, 255, 255, 0.24);
+      --glass: rgba(10, 10, 12, 0.82);
+      --glass-solid: rgba(12, 12, 15, 0.94);
+      --chip-bg: rgba(255, 255, 255, 0.06);
+      --font-display: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-left: env(safe-area-inset-left, 0px);
+      --safe-right: env(safe-area-inset-right, 0px);
+      --rail-w: 368px;
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.3;
+      -webkit-font-smoothing: antialiased;
+      touch-action: manipulation;
+    }
+
+    input[type="text"], textarea {
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    /* Hidden media nodes */
+    .hidden-media {
+      position: fixed;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
+      left: -9999px;
+      top: -9999px;
+    }
+
+    /* App shell */
+    #app {
+      position: relative;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: var(--bg);
+    }
+
+    /* Full-bleed viewport stage */
+    #stage {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      background: #040405;
+      transition: right 0.35s var(--ease-out);
+    }
+
+    #outputCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* Subtle safe zone guides (preview only) */
+    #safeZones {
+      position: absolute;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.25s ease;
+      z-index: 6;
+    }
+    #safeZones.visible { opacity: 1; }
+    .sz-box {
+      position: absolute;
+      border: 1px dashed rgba(242, 240, 234, 0.24);
+      inset: 0;
+    }
+    .sz-top {
+      position: absolute;
+      top: 0; left: 0; right: 0; height: 11%;
+      border-bottom: 1px dashed rgba(255, 46, 0, 0.32);
+      background: rgba(255, 46, 0, 0.04);
+    }
+    .sz-bottom {
+      position: absolute;
+      bottom: 0; left: 0; right: 0; height: 22%;
+      border-top: 1px dashed rgba(255, 46, 0, 0.32);
+      background: rgba(255, 46, 0, 0.04);
+    }
+    .sz-right {
+      position: absolute;
+      top: 38%; right: 0; bottom: 22%; width: 16%;
+      border-left: 1px dashed rgba(242, 240, 234, 0.28);
+      background: rgba(242, 240, 234, 0.025);
+    }
+    .sz-label {
+      position: absolute;
+      font-size: 9px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: rgba(242, 240, 234, 0.5);
+      padding: 4px 6px;
+    }
+
+    /* Interactive RAW | GLYPH razor wipe handle */
+    #wipeOverlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 12;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+    #wipeOverlay.active { opacity: 1; }
+    #wipeLine {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 1px;
+      background: rgba(242, 240, 234, 0.9);
+      box-shadow: 0 0 12px rgba(0, 0, 0, 0.8);
+      pointer-events: none;
+    }
+    #wipeHandle {
+      position: absolute;
+      top: 50%;
+      width: 34px;
+      height: 54px;
+      transform: translate(-50%, -50%);
+      border-radius: 999px;
+      background: rgba(10, 10, 12, 0.88);
+      border: 1px solid rgba(242, 240, 234, 0.45);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      pointer-events: auto;
+      cursor: ew-resize;
+      touch-action: none;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+    }
+    #wipeHandle::before, #wipeHandle::after {
+      content: '';
+      width: 2px;
+      height: 16px;
+      border-radius: 2px;
+      background: var(--ink);
+    }
+    #wipeHandle::after { background: var(--signal); }
+    .wipe-tag {
+      position: absolute;
+      top: calc(var(--safe-top) + 64px);
+      font-size: 9px;
+      letter-spacing: 0.16em;
+      padding: 4px 8px;
+      border-radius: 4px;
+      background: rgba(6, 6, 7, 0.72);
+      border: 1px solid var(--hairline);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      pointer-events: none;
+    }
+    #wipeTagLeft { left: calc(var(--safe-left) + 14px); }
+    #wipeTagRight { right: calc(var(--safe-right) + 14px); }
+
+    /* Top Chrome Bar */
+    #topBar {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 25;
+      padding: calc(var(--safe-top) + 10px) calc(var(--safe-right) + 14px) 10px calc(var(--safe-left) + 14px);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+      background: linear-gradient(180deg, rgba(6,6,7,0.72) 0%, rgba(6,6,7,0) 100%);
+      transition: opacity 0.3s var(--ease-out), transform 0.3s var(--ease-out), right 0.35s var(--ease-out);
+    }
+    .top-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      pointer-events: auto;
+    }
+    .brand-pill {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: rgba(10, 10, 12, 0.72);
+      border: 1px solid var(--hairline);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+    }
+    .brand-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--signal);
+      box-shadow: 0 0 8px var(--signal-glow);
+    }
+    .brand-name {
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      color: var(--ink);
+    }
+    .src-badge {
+      font-size: 9px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--ink-dim);
+      padding-left: 6px;
+      border-left: 1px solid var(--hairline);
+    }
+    .icon-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 999px;
+      border: 1px solid var(--hairline);
+      background: rgba(10, 10, 12, 0.72);
+      color: var(--ink);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 0;
+    }
+    .icon-btn:active { transform: scale(0.92); }
+    .icon-btn.active {
+      background: rgba(255, 46, 0, 0.18);
+      border-color: var(--signal);
+      color: #fff;
+    }
+    .icon-btn svg {
+      width: 15px;
+      height: 15px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.75;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    /* Live REC indicator pill */
+    #recPill {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: rgba(255, 46, 0, 0.22);
+      border: 1px solid rgba(255, 46, 0, 0.7);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      font-variant-numeric: tabular-nums;
+      color: #fff;
+      backdrop-filter: blur(14px);
+    }
+    #recPill.visible { display: inline-flex; }
+    .rec-blink {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--signal);
+      animation: blink 1s infinite;
+    }
+    @keyframes blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0.2; } }
+
+    /* Minimal floating launch badge (non-blocking) */
+    #launchBadge {
+      position: absolute;
+      left: 50%;
+      bottom: calc(var(--safe-bottom) + 108px);
+      transform: translateX(-50%);
+      z-index: 22;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      padding: 14px 16px;
+      border-radius: 18px;
+      background: rgba(10, 10, 12, 0.76);
+      border: 1px solid var(--hairline-strong);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+      max-width: min(92vw, 390px);
+      width: max-content;
+      transition: opacity 0.35s var(--ease-out), transform 0.35s var(--ease-out), left 0.35s var(--ease-out);
+    }
+    #launchBadge.dismissed {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateX(-50%) translateY(14px) scale(0.97);
+    }
+    .launch-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      width: 100%;
+      gap: 18px;
+    }
+    .launch-title {
+      font-family: var(--font-display);
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+    }
+    .launch-sub {
+      font-size: 9px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--ink-dim);
+    }
+    .launch-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: nowrap;
+    }
+    .btn-mini {
+      appearance: none;
+      border: 1px solid var(--hairline-strong);
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--ink);
+      border-radius: 999px;
+      padding: 8px 12px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 500;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+    }
+    .btn-mini:active { transform: scale(0.95); }
+    .btn-mini.primary {
+      background: var(--signal);
+      border-color: var(--signal);
+      color: #fff;
+    }
+    .btn-mini.ghost {
+      background: transparent;
+      border-color: var(--hairline);
+      color: var(--ink-dim);
+    }
+
+    /* Bottom Action Dock */
+    #actionDock {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 30;
+      padding: 12px calc(var(--safe-right) + 16px) calc(var(--safe-bottom) + 14px) calc(var(--safe-left) + 16px);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      pointer-events: none;
+      background: linear-gradient(0deg, rgba(6,6,7,0.88) 0%, rgba(6,6,7,0.35) 60%, rgba(6,6,7,0) 100%);
+      transition: opacity 0.3s var(--ease-out), transform 0.3s var(--ease-out), right 0.35s var(--ease-out);
+    }
+    .dock-side {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      pointer-events: auto;
+      min-width: 88px;
+    }
+    .dock-side.right { justify-content: flex-end; }
+    .dock-btn {
+      height: 40px;
+      min-width: 40px;
+      padding: 0 11px;
+      border-radius: 999px;
+      border: 1px solid var(--hairline);
+      background: rgba(12, 12, 14, 0.78);
+      color: var(--ink);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 9px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+    }
+    .dock-btn:active { transform: scale(0.93); }
+    .dock-btn.active {
+      border-color: var(--signal);
+      background: rgba(255, 46, 0, 0.18);
+      color: #fff;
+    }
+    .dock-btn svg {
+      width: 16px;
+      height: 16px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.75;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    /* Leica-style Shutter / REC Button */
+    #shutterWrap {
+      position: relative;
+      pointer-events: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+    #shutterBtn {
+      position: relative;
+      width: 68px;
+      height: 68px;
+      border-radius: 50%;
+      border: 2px solid rgba(242, 240, 234, 0.9);
+      background: rgba(10, 10, 12, 0.6);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      padding: 0;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.14s ease, border-color 0.2s ease;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+    }
+    #shutterBtn:active { transform: scale(0.92); }
+    #shutterBtn .core {
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      background: var(--signal);
+      transition: all 0.2s var(--ease-out);
+      box-shadow: 0 0 22px rgba(255, 46, 0, 0.35);
+    }
+    #shutterBtn.recording {
+      border-color: var(--signal);
+    }
+    #shutterBtn.recording .core {
+      width: 26px;
+      height: 26px;
+      border-radius: 6px;
+      background: var(--signal);
+    }
+    #shutterRing {
+      position: absolute;
+      inset: -5px;
+      width: 78px;
+      height: 78px;
+      pointer-events: none;
+      transform: rotate(-90deg);
+    }
+
+    /* Studio Sheet (Slide-up drawer on mobile, right rail on desktop) */
+    #studioSheet {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 40;
+      height: min(46dvh, 410px);
+      background: var(--glass);
+      border-top: 1px solid var(--hairline-strong);
+      border-radius: 22px 22px 0 0;
+      backdrop-filter: blur(26px);
+      -webkit-backdrop-filter: blur(26px);
+      display: flex;
+      flex-direction: column;
+      transform: translateY(105%);
+      transition: transform 0.36s var(--ease-out);
+      box-shadow: 0 -20px 60px rgba(0, 0, 0, 0.65);
+    }
+    #studioSheet.open { transform: translateY(0); }
+
+    .sheet-handle {
+      width: 38px;
+      height: 4px;
+      border-radius: 99px;
+      background: rgba(242, 240, 234, 0.28);
+      margin: 8px auto 4px;
+      flex-shrink: 0;
+    }
+
+    .sheet-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 14px 8px;
+      border-bottom: 1px solid var(--hairline);
+      flex-shrink: 0;
+      gap: 8px;
+    }
+
+    .tab-bar {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex: 1;
+    }
+    .tab-btn {
+      flex: 1;
+      border: none;
+      background: transparent;
+      color: var(--ink-dim);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      padding: 8px 6px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .tab-btn.active {
+      background: rgba(242, 240, 234, 0.12);
+      color: var(--ink);
+    }
+    .sheet-close {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 1px solid var(--hairline);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-size: 13px;
+      flex-shrink: 0;
+    }
+
+    .sheet-body {
+      flex: 1;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 12px 14px calc(var(--safe-bottom) + 18px);
+    }
+    .tab-pane { display: none; flex-direction: column; gap: 14px; }
+    .tab-pane.active { display: flex; }
+
+    /* Controls primitives */
+    .ctrl-section { display: flex; flex-direction: column; gap: 8px; }
+    .ctrl-label-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 9px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--ink-dim);
+    }
+    .ctrl-val {
+      color: var(--ink);
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+    }
+
+    /* Sliders */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 22px;
+      background: transparent;
+      cursor: pointer;
+      margin: 0;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 2px;
+      background: rgba(242, 240, 234, 0.22);
+      border-radius: 2px;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--ink);
+      border: 2px solid var(--bg);
+      margin-top: -6px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+    }
+    input[type="range"].signal::-webkit-slider-thumb {
+      background: var(--signal);
+    }
+    input[type="range"]::-moz-range-track {
+      height: 2px;
+      background: rgba(242, 240, 234, 0.22);
+      border-radius: 2px;
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--ink);
+      border: 2px solid var(--bg);
+    }
+
+    /* Chips / Pills */
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .chip-row.nowrap {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .chip-row.nowrap::-webkit-scrollbar { display: none; }
+    .chip {
+      appearance: none;
+      border: 1px solid var(--hairline);
+      background: var(--chip-bg);
+      color: var(--ink-dim);
+      font-family: var(--font-mono);
+      font-size: 9px;
+      font-weight: 500;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      padding: 7px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.14s ease;
+    }
+    .chip.active {
+      background: var(--ink);
+      color: var(--bg);
+      border-color: var(--ink);
+      font-weight: 700;
+    }
+    .chip.signal.active {
+      background: var(--signal);
+      color: #fff;
+      border-color: var(--signal);
+    }
+
+    /* Segmented control */
+    .seg {
+      display: flex;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--hairline);
+      border-radius: 10px;
+      padding: 3px;
+      gap: 3px;
+    }
+    .seg button {
+      flex: 1;
+      border: none;
+      background: transparent;
+      color: var(--ink-dim);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      padding: 7px 6px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .seg button.active {
+      background: var(--ink);
+      color: var(--bg);
+    }
+
+    /* Preset cards grid */
+    .preset-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .preset-card {
+      position: relative;
+      border: 1px solid var(--hairline);
+      border-radius: 10px;
+      padding: 9px 8px;
+      background: rgba(255, 255, 255, 0.03);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      text-align: left;
+      transition: border-color 0.15s ease, transform 0.12s ease;
+    }
+    .preset-card:active { transform: scale(0.96); }
+    .preset-card.active {
+      border-color: var(--signal);
+      background: rgba(255, 46, 0, 0.08);
+    }
+    .preset-swatch {
+      height: 28px;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+    }
+    .preset-name {
+      font-size: 9px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      color: var(--ink);
+    }
+
+    /* Inputs & Textareas */
+    .text-input, .text-area {
+      width: 100%;
+      background: rgba(0, 0, 0, 0.45);
+      border: 1px solid var(--hairline-strong);
+      border-radius: 10px;
+      color: var(--ink);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      padding: 9px 11px;
+      outline: none;
+    }
+    .text-input:focus, .text-area:focus {
+      border-color: var(--signal);
+    }
+    .text-area {
+      min-height: 64px;
+      resize: vertical;
+      line-height: 1.4;
+    }
+
+    .ramp-preview {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: linear-gradient(90deg, #050506 0%, #3a3a40 50%, #f2f0ea 100%);
+      color: var(--signal);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      letter-spacing: 0.12em;
+      border: 1px solid var(--hairline);
+      overflow: hidden;
+      white-space: nowrap;
+    }
+
+    /* Audio FFT + meters */
+    #fftCanvas {
+      width: 100%;
+      height: 52px;
+      display: block;
+      border-radius: 10px;
+      background: rgba(0, 0, 0, 0.45);
+      border: 1px solid var(--hairline);
+    }
+    .band-meters {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .meter-card {
+      padding: 7px 9px;
+      border-radius: 8px;
+      border: 1px solid var(--hairline);
+      background: rgba(255, 255, 255, 0.03);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .meter-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 9px;
+      letter-spacing: 0.12em;
+      color: var(--ink-dim);
+    }
+    .meter-pip {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.18);
+      transition: background 0.06s ease, box-shadow 0.06s ease;
+    }
+    .meter-pip.hot {
+      background: var(--signal);
+      box-shadow: 0 0 8px var(--signal);
+    }
+    .meter-track {
+      height: 3px;
+      border-radius: 2px;
+      background: rgba(255, 255, 255, 0.1);
+      overflow: hidden;
+    }
+    .meter-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--ink);
+      border-radius: 2px;
+      transition: width 0.05s linear;
+    }
+
+    /* Two-column compact slider grid */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    /* Color picker row */
+    .color-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .color-pill {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--hairline);
+      background: rgba(255, 255, 255, 0.04);
+      font-size: 9px;
+      letter-spacing: 0.12em;
+    }
+    input[type="color"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 22px;
+      height: 22px;
+      border: none;
+      padding: 0;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+    input[type="color"]::-webkit-color-swatch { border-radius: 5px; border: 1px solid var(--hairline-strong); }
+
+    /* Playback timeline inside LOOK tab */
+    #videoControls {
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      padding: 10px;
+      border-radius: 10px;
+      border: 1px solid var(--hairline);
+      background: rgba(255, 255, 255, 0.03);
+    }
+    #videoControls.visible { display: flex; }
+
+    /* Toast Notification */
+    #toast {
+      position: fixed;
+      top: calc(var(--safe-top) + 56px);
+      left: 50%;
+      transform: translateX(-50%) translateY(-16px);
+      z-index: 90;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: rgba(14, 14, 18, 0.92);
+      border: 1px solid var(--hairline-strong);
+      color: var(--ink);
+      font-size: 10px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      backdrop-filter: blur(20px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s var(--ease-out);
+      white-space: nowrap;
+      max-width: 90vw;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Modals (Export & Help) */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      background: rgba(4, 4, 6, 0.78);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: calc(var(--safe-top) + 18px) 16px calc(var(--safe-bottom) + 18px);
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      width: 100%;
+      max-width: 420px;
+      max-height: 88dvh;
+      overflow-y: auto;
+      background: var(--glass-solid);
+      border: 1px solid var(--hairline-strong);
+      border-radius: 20px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: 0 30px 90px rgba(0, 0, 0, 0.8);
+    }
+    .modal-title {
+      font-family: var(--font-display);
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    #exportPreview {
+      width: 100%;
+      max-height: 44dvh;
+      border-radius: 12px;
+      background: #000;
+      border: 1px solid var(--hairline);
+    }
+    .meta-pill {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 9px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--ink-dim);
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--hairline);
+      font-variant-numeric: tabular-nums;
+    }
+    .modal-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .btn-block {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--hairline-strong);
+      background: rgba(255, 255, 255, 0.07);
+      color: var(--ink);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      cursor: pointer;
+    }
+    .btn-block.primary {
+      background: var(--signal);
+      border-color: var(--signal);
+      color: #fff;
+    }
+    .shortcut-list {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 6px 12px;
+      font-size: 11px;
+      color: var(--ink-dim);
+    }
+    .kbd {
+      display: inline-block;
+      padding: 2px 6px;
+      border-radius: 5px;
+      border: 1px solid var(--hairline-strong);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--ink);
+      font-size: 10px;
+      text-align: center;
+    }
+
+    /* Zen Mode */
+    body.zen #topBar,
+    body.zen #actionDock,
+    body.zen #studioSheet,
+    body.zen #launchBadge {
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
+    #zenExitHint {
+      position: fixed;
+      bottom: calc(var(--safe-bottom) + 18px);
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 60;
+      font-size: 9px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(10, 10, 12, 0.6);
+      border: 1px solid var(--hairline);
+      color: var(--ink-dim);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+    body.zen #zenExitHint { opacity: 0.7; }
+
+    /* Desktop responsive right rail */
+    @media (min-width: 900px) {
+      #studioSheet {
+        top: 14px;
+        bottom: 14px;
+        right: 14px;
+        left: auto;
+        width: var(--rail-w);
+        height: auto;
+        border-radius: 18px;
+        border: 1px solid var(--hairline-strong);
+        transform: translateX(calc(100% + 24px));
+      }
+      #studioSheet.open {
+        transform: translateX(0);
+      }
+      .sheet-handle { display: none; }
+      body.sheet-open #stage,
+      body.sheet-open #topBar,
+      body.sheet-open #actionDock {
+        right: calc(var(--rail-w) + 20px);
+      }
+      body.sheet-open #launchBadge {
+        left: calc((100vw - var(--rail-w) - 20px) / 2);
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <!-- Hidden real media elements -->
+    <video id="videoEl" class="hidden-media" playsinline webkit-playsinline muted loop crossorigin="anonymous"></video>
+    <video id="camEl" class="hidden-media" playsinline webkit-playsinline muted autoplay></video>
+    <input id="fileInput" type="file" accept="video/*" class="hidden-media" />
+
+    <!-- Full-bleed live ASCII canvas stage -->
+    <div id="stage">
+      <canvas id="outputCanvas"></canvas>
+
+      <!-- Preview-only social safe zone guides -->
+      <div id="safeZones">
+        <div class="sz-box"></div>
+        <div class="sz-top"><span class="sz-label">TOP UI / NOTCH</span></div>
+        <div class="sz-right"><span class="sz-label">ACTIONS</span></div>
+        <div class="sz-bottom"><span class="sz-label">CAPTION / AUDIO BAR</span></div>
+      </div>
+
+      <!-- Interactive RAW | GLYPH razor wipe overlay -->
+      <div id="wipeOverlay">
+        <div id="wipeLine"></div>
+        <div id="wipeHandle" title="Drag to compare RAW vs GLYPH"></div>
+        <div id="wipeTagLeft" class="wipe-tag">RAW</div>
+        <div id="wipeTagRight" class="wipe-tag">GLYPH</div>
+      </div>
+    </div>
+
+    <!-- Top Chrome -->
+    <header id="topBar">
+      <div class="top-group">
+        <div class="brand-pill">
+          <span class="brand-dot"></span>
+          <span class="brand-name">GLYPH.RAW</span>
+          <span id="srcBadge" class="src-badge">DEMO</span>
+        </div>
+        <div id="recPill"><span class="rec-blink"></span><span id="recTimer">00:00.0</span></div>
+      </div>
+
+      <div class="top-group">
+        <button id="muteBtn" class="icon-btn" title="Audio Mute/Unmute" aria-label="Mute or Unmute">
+          <svg id="muteIcon" viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+        </button>
+        <button id="flipCamBtn" class="icon-btn" title="Flip Camera" aria-label="Flip Camera" style="display:none;">
+          <svg viewBox="0 0 24 24"><path d="M20 7h-3l-2-2H9L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z"/><path d="M9.5 13a2.5 2.5 0 0 1 4.5-1.5"/><path d="M14.5 13a2.5 2.5 0 0 1-4.5 1.5"/></svg>
+        </button>
+        <button id="helpBtn" class="icon-btn" title="iPhone PWA Guide & Shortcuts" aria-label="Help">?</button>
+      </div>
+    </header>
+
+    <!-- Minimal floating first-impression launch badge -->
+    <div id="launchBadge">
+      <div class="launch-head">
+        <span class="launch-title">GLYPH.RAW</span>
+        <span class="launch-sub">LIVE SIGNAL · 60FPS</span>
+      </div>
+      <div class="launch-actions">
+        <button class="btn-mini primary" id="launchRollBtn">Roll</button>
+        <button class="btn-mini" id="launchCamBtn">Camera</button>
+        <button class="btn-mini ghost" id="launchTuneBtn">Sculpt</button>
+      </div>
+    </div>
+
+    <!-- Bottom Action Dock -->
+    <nav id="actionDock">
+      <div class="dock-side">
+        <button id="rollDockBtn" class="dock-btn" title="Load video from phone" aria-label="Load Video">
+          <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <span>Roll</span>
+        </button>
+        <button id="wipeBtn" class="dock-btn" title="Compare RAW | GLYPH" aria-label="Compare">
+          <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
+        </button>
+      </div>
+
+      <div id="shutterWrap">
+        <button id="shutterBtn" title="Record Video (R)" aria-label="Record">
+          <svg id="shutterRing" viewBox="0 0 78 78">
+            <circle cx="39" cy="39" r="36" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="2"/>
+            <circle id="shutterProgress" cx="39" cy="39" r="36" fill="none" stroke="#FF2E00" stroke-width="2.5" stroke-dasharray="226.19" stroke-dashoffset="226.19" stroke-linecap="round"/>
+          </svg>
+          <span class="core"></span>
+        </button>
+      </div>
+
+      <div class="dock-side right">
+        <button id="snapBtn" class="dock-btn" title="Snap PNG" aria-label="Snap PNG">
+          <svg viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+        </button>
+        <button id="tuneBtn" class="dock-btn" title="Studio Controls" aria-label="Tune">
+          <svg viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+        </button>
+        <button id="zenBtn" class="dock-btn" title="Zen Mode (H)" aria-label="Zen Mode">
+          <svg viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+      </div>
+    </nav>
+
+    <!-- Studio Controls Sheet (4 Tabs) -->
+    <aside id="studioSheet" aria-label="Studio Controls">
+      <div class="sheet-handle"></div>
+      <div class="sheet-header">
+        <div class="tab-bar">
+          <button class="tab-btn active" data-tab="look">LOOK</button>
+          <button class="tab-btn" data-tab="glyph">GLYPH</button>
+          <button class="tab-btn" data-tab="audio">AUDIO</button>
+          <button class="tab-btn" data-tab="grade">GRADE</button>
+        </div>
+        <button id="sheetCloseBtn" class="sheet-close" aria-label="Close Controls">×</button>
+      </div>
+
+      <div class="sheet-body">
+        <!-- TAB 1: LOOK -->
+        <div class="tab-pane active" id="tab-look">
+          <div class="ctrl-section">
+            <div class="ctrl-label-row"><span>Director Presets</span><span id="presetLabel" class="ctrl-val">OBSIDIAN</span></div>
+            <div class="preset-grid" id="presetGrid"></div>
+          </div>
+
+          <div class="ctrl-section">
+            <div class="ctrl-label-row"><span>Signal Source</span></div>
+            <div class="chip-row">
+              <button class="chip" id="srcDemoBtn">DEMO</button>
+              <button class="chip" id="srcUploadBtn">UPLOAD VIDEO</button>
+              <button class="chip" id="srcCamBtn">LIVE CAMERA</button>
+            </div>
+          </div>
+
+          <div id="videoControls">
+            <div class="ctrl-label-row">
+              <span>Timeline</span>
+              <span id="videoTimeLabel" class="ctrl-val">00:00 / 00:00</span>
+            </div>
+            <input id="scrubSlider" type="range" min="0" max="1000" value="0" class="signal" />
+            <div class="chip-row" style="justify-content:space-between; align-items:center;">
+              <button class="chip active" id="playPauseBtn">PAUSE</button>
+              <div style="display:flex; gap:5px;" id="speedChips">
+                <button class="chip" data-speed="0.5">0.5X</button>
+                <button class="chip active" data-speed="1">1X</button>
+                <button class="chip" data-speed="1.5">1.5X</button>
+                <button class="chip" data-speed="2">2X</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="ctrl-section">
+            <div class="ctrl-label-row"><span>Aspect Frame</span></div>
+            <div class="chip-row" id="aspectChips">
+              <button class="chip active" data-aspect="FULL">FULL</button>
+              <button class="chip" data-aspect="9:16">9:16</button>
+              <button class="chip" data-aspect="4:5">4:5</button>
+              <button class="chip" data-aspect="16:9">16:9</button>
+            </div>
+          </div>
+
+          <div class="ctrl-section">
+            <div class="ctrl-label-row"><span>Source Fit</span></div>
+            <div class="chip-row" id="fitChips">
+              <button class="chip active" data-fit="cover">COVER</button>
+              <button class="chip" data-fit="contain">CONTAIN</button>
+              <button class="chip" data-fit="stretch">STRETCH</button>
+            </div>
+          </div>
+
+          <div class="ctrl-section">
+            <div class="ctrl-label-row"><span>Viewfinder Overlays</span></div>
+            <div class="chip-row">
+              <button class="chip" id="safeZonesToggle">SAFE ZONES</button>
+              <button class="chip" id="camHudToggle">CAM HUD</button>
+              <button class="chip" id="burnHudToggle">BURN IN EXPORT</button>
+            </div>
+            <input id="hudStampInput" type="text" class="text-input" placeholder="Stamp label (e.g. GLYPH.RAW)" value="GLYPH.RAW" maxlength="28" />
+          </div>
+        </div>
+
+        <!-- TAB 2: GLYPH -->
+        <div class="tab-pane" id="tab-glyph">
+          <div class="seg" id="glyphModeSeg">
+            <button data-mode="ramp" class="active">RAMP</button>
+            <button data-mode="lyric">LYRIC</button>
+            <button data-mode="custom">CUSTOM</button>
+          </div>
+
+          <!-- RAMP editor -->
+          <div id="modeRampPanel" class="ctrl-section">
+            <div class="ctrl-label-row"><span>Glyph Ramp Preset</span></div>
+            <div class="chip-row" id="rampChips"></div>
+          </div>
+
+          <!-- LYRIC editor -->
+          <div id="modeLyricPanel" class="ctrl-section" style="display:none;">
+            <div class="ctrl-label-row"><span>Lyric Fill Stream</span></div>
+            <textarea id="lyricInput" class="text-area" placeholder="Paste lyrics or phrase..."></textarea>
+            <div class="chip-row" style="justify-content:space-between;">
+              <div style="display:flex; gap:5px;" id="lyricSubChips">
+                <button class="chip active" data-sub="flow">FLOW</button>
+                <button class="chip" data-sub="pulse">PULSE</button>
+              </div>
+              <span style="font-size:9px; color:var(--ink-dim); align-self:center;">BRIGHT = TEXT</span>
+            </div>
+            <div class="ctrl-section">
+              <div class="ctrl-label-row"><span>Shadow Threshold</span><span id="lyricThreshVal" class="ctrl-val">0.18</span></div>
+              <input id="lyricThreshSlider" type="range" min="0" max="0.7" step="0.02" value="0.18" />
+            </div>
+          </div>
+
+          <!-- CUSTOM editor -->
+          <div id="modeCustomPanel" class="ctrl-section" style="display:none;">
+            <div class="ctrl-label-row"><span>Custom Characters (Dark → Bright)</span></div>
+            <input id="customRampInput" type="text" class="text-input" value=" .oO0@" maxlength="64" />
+            <div id="customRampPreview" class="ramp-preview"> .oO0@</div>
+          </div>
+
+          <div class="grid-2">
+            <div class="ctrl-section">
+              <div class="ctrl-label-row"><span>Density</span><span id="densityVal" class="ctrl-val">11px</span></div>
+              <input id="densitySlider" type="range" min="7" max="26" step="1" value="11" />
+            </div>
+            <div class="ctrl-section">
+              <div class="ctrl-label-row"><span>Tracking</span><span id="spacingVal" class="ctrl-val">1.0</span></div>
+              <input id="spacingSlider" type="range" min="0.8" max="1.45" step="0.05" value="1.0" />
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="ctrl-section">
+              <div class="ctrl-label-row"><span>Contrast</span><span id="contrastVal" class="ctrl-val">1.25</span></div>
+              <input id="contrastSlider" type="range" min="0.5" max="2.6" step="0.05" value="1.25" />
+            </div>
+            <div class="ctrl-section">
+              <div class="ctrl-label-row"><span>Gamma</span><span id="gammaVal" class="ctrl-val">1.00</span></div>
+              <input id="gammaSlider" type="range" min="0.4" max="2.2" step="0.05" value="1.0" />
+            </div>
+          </div>
+
+          <div class="chip-row">
+            <button class="chip" id="invertToggle">INVERT LUMINANCE</button>
+          </div>
+        </div>
+
+        <!-- TAB 3: AUDIO -->
+        <div class="tab-pane" id="tab-audio">
+          <div class="seg" id="audioSrcSeg">
+            <button data-asrc="media" class="active">VIDEO / DEMO</button>
+            <button data-asrc="mic">LIVE MIC</button>
+          </div>
+
+          <canvas id="fftCanvas"></canvas>
+
+          <div class="band-meters">
+            <div class="meter-card">
+              <div class="meter-head"><span>BASS</span><span id="pipBass" class="meter-pip"></span></div>
+              <div class="meter-track"><div id="barBass" class="meter-fill"></div></div>
+            </div>
+            <div class="meter-card">
+              <div class="meter-head"><span>MID</span><span id="pipMid" class="meter-pip"></span></div>
+              <div class="meter-track"><div id="barMid" class="meter-fill"></div></div>
+            </div>
+            <div class="meter-card">
+              <div class="meter-head"><span>HIGH</span><span id="pipHigh" class="meter-pip"></span></div>
+              <div class="meter-track"><div id="barHigh" class="meter-fill"></div></div>
+            </div>
+          </div>
+
+          <div class="ctrl-section">
+            <div class="ctrl-label-row"><span>Reactivity Master</span><span id="audioAmtVal" class="ctrl-val">68%</span></div>
+            <input id="audioAmtSlider" type="range" min="0" max="1" step="0.02" value="0.68" class="signal" />
+          </div>
+
+          <div class="ctrl-section">
+            <div class="ctrl-label-row"><span>Transient Sensitivity</span><span id="audioSensVal" class="ctrl-val">0.55</span></div>
+            <input id="audioSensSlider" type="range" min="0.15" max="0.95" step="0.02" value="0.55" />
+          </div>
+
+          <div class="ctrl-section">
+            <div class="ctrl-label-row"><span>Modulation Targets</span></div>
+            <div class="chip-row" id="audioTargets">
+              <button class="chip signal active" data-target="scale">SCALE</button>
+              <button class="chip signal active" data-target="glitch">GLITCH</button>
+              <button class="chip signal active" data-target="bloom">BLOOM</button>
+              <button class="chip signal" data-target="shift">SHIFT</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 4: GRADE -->
+        <div class="tab-pane" id="tab-grade">
+          <div class="ctrl-section">
+            <div class="ctrl-label-row"><span>Blend Mode</span></div>
+            <div class="chip-row" id="blendChips">
+              <button class="chip active" data-blend="screen">SCREEN</button>
+              <button class="chip" data-blend="lighter">ADD</button>
+              <button class="chip" data-blend="overlay">OVERLAY</button>
+              <button class="chip" data-blend="difference">DIFF</button>
+              <button class="chip" data-blend="multiply">MULT</button>
+              <button class="chip" data-blend="source-over">NORMAL</button>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="ctrl-section">
+              <div class="ctrl-label-row"><span>Raw Underlay</span><span id="underlayVal" class="ctrl-val">18%</span></div>
+              <input id="underlaySlider" type="range" min="0" max="1" step="0.02" value="0.18" />
+            </div>
+            <div class="ctrl-section">
+              <div class="ctrl-label-row"><span>BG Dim</span><span id="bgDimVal" class="ctrl-val">35%</span></div>
+              <input id="bgDimSlider" type="range" min="0" max="1" step="0.02" value="0.35" />
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="ctrl-section">
+              <div class="ctrl-label-row"><span>Phosphor Bloom</span><span id="bloomVal" class="ctrl-val">28%</span></div>
+              <input id="bloomSlider" type="range" min="0" max="1" step="0.02" value="0.28" />
+            </div>
+            <div class="ctrl-section">
+              <div class="ctrl-label-row"><span>RGB Split</span><span id="chromaVal" class="ctrl-val">12%</span></div>
+              <input id="chromaSlider" type="range" min="0" max="1" step="0.02" value="0.12" />
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="ctrl-section">
+              <div class="ctrl-label-row"><span>Scanlines</span><span id="scanlinesVal" class="ctrl-val">18%</span></div>
+              <input id="scanlinesSlider" type="range" min="0" max="1" step="0.02" value="0.18" />
+            </div>
+            <div class="ctrl-section">
+              <div class="ctrl-label-row"><span>Film Grain</span><span id="grainVal" class="ctrl-val">24%</span></div>
+              <input id="grainSlider" type="range" min="0" max="1" step="0.02" value="0.24" />
+            </div>
+          </div>
+
+          <div class="ctrl-section">
+            <div class="ctrl-label-row">
+              <span>Custom Palette</span>
+              <button id="resetColorsBtn" class="chip" style="padding:3px 7px;">RESET</button>
+            </div>
+            <div class="color-row">
+              <label class="color-pill"><span>GLYPH</span><input id="fgColorPicker" type="color" value="#F2F0EA" /></label>
+              <label class="color-pill"><span>BG</span><input id="bgColorPicker" type="color" value="#050506" /></label>
+            </div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <div id="zenExitHint">TAP ANYWHERE TO SHOW UI</div>
+    <div id="toast"></div>
+
+    <!-- Export Review Modal -->
+    <div id="exportModal" class="modal-backdrop">
+      <div class="modal-card">
+        <div class="modal-title">
+          <span>TAKE CAPTURED</span>
+          <button id="exportCloseBtn" class="sheet-close">×</button>
+        </div>
+        <video id="exportPreview" controls playsinline loop></video>
+        <div id="exportMeta" class="meta-pill"></div>
+        <div class="modal-actions">
+          <button id="shareExportBtn" class="btn-block primary">Save / Share to iPhone</button>
+          <button id="downloadExportBtn" class="btn-block">Download File</button>
+          <button id="discardExportBtn" class="btn-block" style="opacity:0.75;">Discard / New Take</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Help / PWA Modal -->
+    <div id="helpModal" class="modal-backdrop">
+      <div class="modal-card">
+        <div class="modal-title">
+          <span>GLYPH.RAW</span>
+          <button id="helpCloseBtn" class="sheet-close">×</button>
+        </div>
+        <div class="ctrl-section">
+          <div class="ctrl-label-row"><span>Add to iPhone Home Screen (PWA)</span></div>
+          <div style="font-size:11px; color:var(--ink-dim); line-height:1.55;">
+            1. Open this page in <strong>Safari</strong> on iPhone.<br/>
+            2. Tap the <strong>Share</strong> icon (square with arrow up).<br/>
+            3. Tap <strong>Add to Home Screen</strong> to launch full-screen like a native camera instrument.
+          </div>
+        </div>
+        <div class="ctrl-section">
+          <div class="ctrl-label-row"><span>Keyboard Shortcuts</span></div>
+          <div class="shortcut-list">
+            <span class="kbd">Space</span><span>Play / Pause video</span>
+            <span class="kbd">1 – 6</span><span>Switch Director Looks</span>
+            <span class="kbd">C</span><span>Toggle RAW | GLYPH wipe</span>
+            <span class="kbd">R</span><span>Start / Stop Recording</span>
+            <span class="kbd">H</span><span>Zen Mode (hide UI)</span>
+          </div>
+        </div>
+        <button id="helpDoneBtn" class="btn-block primary">Back to Viewfinder</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  (() => {
+    'use strict';
+
+    /* ============================================================
+     *  CONSTANTS & PRESETS
+     * ============================================================ */
+    const RAMPS = {
+      CINEMA:    ' .:-=+*#%@',
+      BLOCKS:    ' ░▒▓█',
+      BRAILLE:   ' ⠁⠃⠇⠏⠟⠿⣿',
+      BINARY:    ' 01',
+      EDITORIAL: ' ·×+▪■',
+      DOTS:      ' ·•●',
+      KATA:      ' ァィゥェォカキクケコサシスセソ'
+    };
+
+    const PRESETS = [
+      {
+        id: 'obsidian', name: 'OBSIDIAN', swatchBg: '#050506', swatchFg: '#F2F0EA', swatchGlyph: '.:+*#@',
+        fg: '#F2F0EA', bg: '#050506', ramp: 'CINEMA', blend: 'screen', colorMode: 'solid',
+        underlay: 0.18, bgDim: 0.35, contrast: 1.32, gamma: 0.96, bloom: 0.24, chroma: 0.08, scanlines: 0.14, grain: 0.26
+      },
+      {
+        id: 'vista', name: 'VISTA.ERR', swatchBg: '#060E18', swatchFg: '#8AD4FF', swatchGlyph: '░▒▓█',
+        fg: '#C7E8FF', bg: '#060E18', ramp: 'BLOCKS', blend: 'screen', colorMode: 'solid',
+        underlay: 0.28, bgDim: 0.28, contrast: 1.35, gamma: 0.92, bloom: 0.42, chroma: 0.38, scanlines: 0.26, grain: 0.16
+      },
+      {
+        id: 'thermal', name: 'THERMAL.IR', swatchBg: '#120319', swatchFg: '#FFB800', swatchGlyph: '·×+▪■',
+        fg: '#FFB800', bg: '#08030A', ramp: 'EDITORIAL', blend: 'screen', colorMode: 'thermal',
+        underlay: 0.12, bgDim: 0.45, contrast: 1.4, gamma: 0.95, bloom: 0.36, chroma: 0.16, scanlines: 0.2, grain: 0.18
+      },
+      {
+        id: 'vermilion', name: 'VERMILION', swatchBg: '#080404', swatchFg: '#FF2E00', swatchGlyph: '░▒▓█',
+        fg: '#FF2E00', bg: '#080404', ramp: 'BLOCKS', blend: 'screen', colorMode: 'solid',
+        underlay: 0.1, bgDim: 0.5, contrast: 1.55, gamma: 0.88, bloom: 0.3, chroma: 0.12, scanlines: 0.12, grain: 0.34
+      },
+      {
+        id: 'phosphor', name: 'PHOSPHOR', swatchBg: '#030A05', swatchFg: '#52FF8F', swatchGlyph: '.:=+*#',
+        fg: '#52FF8F', bg: '#030A05', ramp: 'CINEMA', blend: 'screen', colorMode: 'solid',
+        underlay: 0.1, bgDim: 0.45, contrast: 1.3, gamma: 0.95, bloom: 0.56, chroma: 0.1, scanlines: 0.42, grain: 0.2
+      },
+      {
+        id: 'chroma', name: 'CHROMA.TRUE', swatchBg: '#070709', swatchFg: '#F2F0EA', swatchGlyph: '·•●',
+        fg: '#F2F0EA', bg: '#060607', ramp: 'CINEMA', blend: 'screen', colorMode: 'truecolor',
+        underlay: 0.16, bgDim: 0.55, contrast: 1.28, gamma: 0.98, bloom: 0.34, chroma: 0.18, scanlines: 0.15, grain: 0.14
+      }
+    ];
+
+    const DEFAULT_LYRIC = 'CLASSIC COMO WINDOWS VISTA · IM A MISTER · DE REVISTA · ';
+
+    /* ============================================================
+     *  APP STATE
+     * ============================================================ */
+    const state = {
+      source: 'demo', // 'demo' | 'video' | 'camera'
+      facingMode: 'environment',
+      presetId: 'obsidian',
+      aspect: 'FULL',
+      fit: 'cover',
+      glyphMode: 'ramp', // 'ramp' | 'lyric' | 'custom'
+      rampKey: 'CINEMA',
+      lyricText: DEFAULT_LYRIC,
+      lyricSub: 'flow', // 'flow' | 'pulse'
+      lyricThreshold: 0.18,
+      customRamp: ' .oO0@',
+      density: 11,
+      spacing: 1.0,
+      contrast: 1.32,
+      gamma: 0.96,
+      invert: false,
+      blend: 'screen',
+      colorMode: 'solid',
+      fg: '#F2F0EA',
+      bg: '#050506',
+      underlay: 0.18,
+      bgDim: 0.35,
+      bloom: 0.24,
+      chroma: 0.08,
+      scanlines: 0.14,
+      grain: 0.26,
+      safeZones: false,
+      camHud: false,
+      burnHud: false,
+      hudStamp: 'GLYPH.RAW',
+      audioSrc: 'media', // 'media' | 'mic'
+      audioAmt: 0.68,
+      audioSens: 0.55,
+      targets: { scale: true, glitch: true, bloom: true, shift: false },
+      wipeActive: false,
+      wipePos: 0.5,
+      muted: true,
+      recording: false,
+      sheetOpen: false,
+      zen: false
+    };
+
+    const STORE_KEY = 'glyph_raw_state_v1';
+    function saveState() {
+      try {
+        const subset = {
+          presetId: state.presetId, glyphMode: state.glyphMode, rampKey: state.rampKey,
+          lyricText: state.lyricText, lyricSub: state.lyricSub, lyricThreshold: state.lyricThreshold,
+          customRamp: state.customRamp, density: state.density, spacing: state.spacing,
+          contrast: state.contrast, gamma: state.gamma, invert: state.invert,
+          blend: state.blend, underlay: state.underlay, bgDim: state.bgDim,
+          bloom: state.bloom, chroma: state.chroma, scanlines: state.scanlines,
+          grain: state.grain, hudStamp: state.hudStamp, fg: state.fg, bg: state.bg
+        };
+        localStorage.setItem(STORE_KEY, JSON.stringify(subset));
+      } catch (_) {}
+    }
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORE_KEY);
+        if (!raw) return;
+        const saved = JSON.parse(raw);
+        Object.assign(state, saved);
+        const p = PRESETS.find(x => x.id === state.presetId);
+        if (p) state.colorMode = p.colorMode;
+      } catch (_) {}
+    }
+    loadState();
+
+    /* ============================================================
+     *  DOM REFERENCES
+     * ============================================================ */
+    const $ = id => document.getElementById(id);
+    const videoEl = $('videoEl');
+    const camEl = $('camEl');
+    const fileInput = $('fileInput');
+    const outputCanvas = $('outputCanvas');
+    const outCtx = outputCanvas.getContext('2d', { alpha: false });
+    const stage = $('stage');
+    const safeZonesEl = $('safeZones');
+    const wipeOverlay = $('wipeOverlay');
+    const wipeLine = $('wipeLine');
+    const wipeHandle = $('wipeHandle');
+    const wipeTagLeft = $('wipeTagLeft');
+    const wipeTagRight = $('wipeTagRight');
+    const fftCanvas = $('fftCanvas');
+    const fftCtx = fftCanvas.getContext('2d');
+    const toastEl = $('toast');
+
+    let toastTimer = null;
+    function toast(msg, ms = 2200) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), ms);
+    }
+
+    /* ============================================================
+     *  AUDIO CONTROLLER (iOS Safari Safe, WeakMap MediaElementSource)
+     * ============================================================ */
+    class AudioController {
+      constructor() {
+        this.ctx = null;
+        this.analyser = null;
+        this.gain = null;
+        this.dest = null;
+        this.mediaSources = new WeakMap();
+        this.micStream = null;
+        this.micSource = null;
+        this.data = new Uint8Array(128);
+        this.bass = 0; this.mid = 0; this.high = 0;
+        this.avgEnergy = 0.08;
+        this.peak = 0;
+        this.peakCooldown = 0;
+        this.synthPhase = 0;
+      }
+
+      ensure() {
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return false;
+          this.ctx = new AC();
+          this.analyser = this.ctx.createAnalyser();
+          this.analyser.fftSize = 256;
+          this.analyser.smoothingTimeConstant = 0.78;
+          this.gain = this.ctx.createGain();
+          this.gain.gain.value = 1;
+          this.dest = this.ctx.createMediaStreamDestination();
+          this.analyser.connect(this.gain);
+          this.gain.connect(this.ctx.destination);
+          this.analyser.connect(this.dest);
+          this.data = new Uint8Array(this.analyser.frequencyBinCount);
+        }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+        return true;
+      }
+
+      attachVideo(el) {
+        if (!this.ensure()) return;
+        if (this.mediaSources.has(el)) return;
+        try {
+          const src = this.ctx.createMediaElementSource(el);
+          src.connect(this.analyser);
+          this.mediaSources.set(el, src);
+        } catch (err) {
+          // Graceful no-op if already attached in unusual browser contexts
+        }
+      }
+
+      async setMicEnabled(on) {
+        if (on) {
+          if (!this.ensure()) return false;
+          try {
+            if (!this.micStream) {
+              this.micStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+            }
+            if (!this.micSource) {
+              this.micSource = this.ctx.createMediaStreamSource(this.micStream);
+            }
+            this.micSource.connect(this.analyser);
+            // Mute speakers to prevent feedback loop when mic is live
+            this.gain.gain.value = 0;
+            return true;
+          } catch (err) {
+            toast('MIC ACCESS DENIED');
+            return false;
+          }
+        } else {
+          if (this.micSource) {
+            try { this.micSource.disconnect(this.analyser); } catch (_) {}
+          }
+          if (this.gain) this.gain.gain.value = state.muted ? 0 : 1;
+          return true;
+        }
+      }
+
+      update(dt, t) {
+        const useSynth = (state.source === 'demo' && state.audioSrc !== 'mic');
+        if (useSynth || !this.analyser) {
+          // Realistic procedural heartbeat / transient envelope for DEMO
+          const bpm = 118;
+          const beat = (t * bpm / 60) % 1;
+          const kick = Math.pow(Math.max(0, 1 - beat * 3.4), 2.2);
+          const offbeat = ((t * bpm / 60) + 0.5) % 1;
+          const snare = (Math.floor(t * bpm / 60) % 2 === 1) ? Math.pow(Math.max(0, 1 - offbeat * 4.5), 2) : 0;
+          const hat = 0.25 + 0.25 * Math.sin(t * 14.3) * Math.sin(t * 7.1);
+          this.bass = Math.min(1, 0.18 + kick * 0.78);
+          this.mid = Math.min(1, 0.15 + snare * 0.65 + 0.12 * Math.sin(t * 2.1));
+          this.high = Math.min(1, 0.14 + Math.abs(hat) * 0.55);
+          for (let i = 0; i < this.data.length; i++) {
+            const n = i / this.data.length;
+            const e = n < 0.12 ? this.bass : (n < 0.45 ? this.mid : this.high);
+            this.data[i] = Math.min(255, Math.floor((e * (0.65 + 0.35 * Math.sin(i * 0.7 + t * 9))) * 255));
+          }
+        } else {
+          this.analyser.getByteFrequencyData(this.data);
+          let b = 0, m = 0, h = 0;
+          for (let i = 0; i <= 6; i++) b += this.data[i];
+          for (let i = 7; i <= 35; i++) m += this.data[i];
+          for (let i = 36; i <= Math.min(90, this.data.length - 1); i++) h += this.data[i];
+          this.bass = this.bass * 0.72 + (b / (7 * 255)) * 0.28;
+          this.mid = this.mid * 0.72 + (m / (29 * 255)) * 0.28;
+          this.high = this.high * 0.72 + (h / (55 * 255)) * 0.28;
+        }
+
+        const energy = this.bass * 0.55 + this.mid * 0.3 + this.high * 0.15;
+        this.avgEnergy = this.avgEnergy * 0.94 + energy * 0.06;
+        const thresh = 1.15 + (1 - state.audioSens) * 0.65;
+        this.peakCooldown = Math.max(0, this.peakCooldown - dt);
+        if (energy > this.avgEnergy * thresh && energy > 0.32 && this.peakCooldown <= 0) {
+          this.peak = 1;
+          this.peakCooldown = 0.16;
+        } else {
+          this.peak = Math.max(0, this.peak - dt * 5.2);
+        }
+      }
+
+      getAudioTrack() {
+        if (!this.dest) return null;
+        const tracks = this.dest.stream.getAudioTracks();
+        return tracks.length ? tracks[0] : null;
+      }
+    }
+
+    const audio = new AudioController();
+
+    /* ============================================================
+     *  PROCEDURAL DEMO ENGINE (Rotating Volumetric Torus + Rim Arcs)
+     * ============================================================ */
+    const demoCanvas = document.createElement('canvas');
+    demoCanvas.width = 480;
+    demoCanvas.height = 640;
+    const demoCtx = demoCanvas.getContext('2d');
+
+    function renderDemoFrame(t, bass, mid, high, peak) {
+      const w = demoCanvas.width;
+      const h = demoCanvas.height;
+      const cx = w * 0.5;
+      const cy = h * 0.5;
+
+      // Crushed obsidian void
+      demoCtx.fillStyle = '#030304';
+      demoCtx.fillRect(0, 0, w, h);
+
+      // Anamorphic horizontal light streaks
+      const streakY1 = cy + Math.sin(t * 0.6) * h * 0.16;
+      const g1 = demoCtx.createLinearGradient(0, streakY1 - 40, 0, streakY1 + 40);
+      g1.addColorStop(0, 'rgba(0,0,0,0)');
+      g1.addColorStop(0.5, `rgba(220,220,235,${0.12 + high * 0.18})`);
+      g1.addColorStop(1, 'rgba(0,0,0,0)');
+      demoCtx.fillStyle = g1;
+      demoCtx.fillRect(0, streakY1 - 40, w, 80);
+
+      // Pulsing radial core
+      const coreR = Math.min(w, h) * (0.28 + bass * 0.08);
+      const rg = demoCtx.createRadialGradient(cx, cy, coreR * 0.04, cx, cy, coreR * 1.45);
+      rg.addColorStop(0, `rgba(255,255,255,${0.85 + peak * 0.15})`);
+      rg.addColorStop(0.28, `rgba(170,175,185,${0.42 + mid * 0.2})`);
+      rg.addColorStop(0.65, 'rgba(30,30,36,0.16)');
+      rg.addColorStop(1, 'rgba(0,0,0,0)');
+      demoCtx.fillStyle = rg;
+      demoCtx.beginPath();
+      demoCtx.arc(cx, cy, coreR * 1.45, 0, Math.PI * 2);
+      demoCtx.fill();
+
+      // Volumetric 3D-projected rotating torus rings (chiaroscuro chrome)
+      const R = Math.min(w, h) * (0.27 + bass * 0.025);
+      const r = R * 0.36;
+      const rotX = t * 0.52;
+      const rotY = t * 0.71;
+      const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
+      const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
+
+      const uSteps = 26;
+      const vSteps = 12;
+      const pts = [];
+      for (let i = 0; i < uSteps; i++) {
+        const u = (i / uSteps) * Math.PI * 2;
+        const cu = Math.cos(u), su = Math.sin(u);
+        for (let j = 0; j < vSteps; j++) {
+          const v = (j / vSteps) * Math.PI * 2;
+          const cv = Math.cos(v), sv = Math.sin(v);
+          const x0 = (R + r * cv) * cu;
+          const y0 = (R + r * cv) * su;
+          const z0 = r * sv;
+          // Rotate X then Y
+          const y1 = y0 * cosX - z0 * sinX;
+          const z1 = y0 * sinX + z0 * cosX;
+          const x2 = x0 * cosY + z1 * sinY;
+          const z2 = -x0 * sinY + z1 * cosY;
+          const persp = 520 / (520 + z2);
+          const px = cx + x2 * persp;
+          const py = cy + y1 * persp;
+          // Specular lighting from top-left + rim light
+          const light = Math.max(0.05, Math.min(1, (-y1 / R) * 0.5 + (-z2 / R) * 0.55 + 0.35 + peak * 0.25));
+          pts.push({ px, py, z2, light, size: (3.6 + (persp - 0.7) * 8) * (0.85 + bass * 0.25) });
+        }
+      }
+      pts.sort((a, b) => b.z2 - a.z2);
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i];
+        const v = Math.floor(p.light * 255);
+        demoCtx.fillStyle = `rgb(${v},${v},${v})`;
+        demoCtx.beginPath();
+        demoCtx.arc(p.px, p.py, Math.max(1.2, p.size), 0, Math.PI * 2);
+        demoCtx.fill();
+      }
+
+      // Orbiting rim-light arcs
+      demoCtx.save();
+      demoCtx.translate(cx, cy);
+      demoCtx.rotate(t * 0.35);
+      demoCtx.strokeStyle = `rgba(255,255,255,${0.55 + mid * 0.35})`;
+      demoCtx.lineWidth = 5;
+      demoCtx.beginPath();
+      demoCtx.arc(0, 0, R * 1.48, -0.6, 0.85);
+      demoCtx.stroke();
+      demoCtx.rotate(-t * 0.9 + Math.PI);
+      demoCtx.lineWidth = 3;
+      demoCtx.strokeStyle = `rgba(200,210,230,${0.4 + high * 0.45})`;
+      demoCtx.beginPath();
+      demoCtx.arc(0, 0, R * 1.68, -0.35, 1.15);
+      demoCtx.stroke();
+      demoCtx.restore();
+    }
+
+    /* ============================================================
+     *  OFFSCREEN BUFFERS (Sampling, Bloom, Grain, Glyph Layer)
+     * ============================================================ */
+    const sampleCanvas = document.createElement('canvas');
+    const sampleCtx = sampleCanvas.getContext('2d', { willReadFrequently: true });
+
+    const glyphCanvas = document.createElement('canvas');
+    const glyphCtx = glyphCanvas.getContext('2d');
+
+    const bloomCanvas = document.createElement('canvas');
+    const bloomCtx = bloomCanvas.getContext('2d');
+
+    const grainCanvas = document.createElement('canvas');
+    grainCanvas.width = 160;
+    grainCanvas.height = 160;
+    (function buildGrain() {
+      const gctx = grainCanvas.getContext('2d');
+      const img = gctx.createImageData(160, 160);
+      const d = img.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const v = Math.random() * 255;
+        d[i] = d[i + 1] = d[i + 2] = v;
+        d[i + 3] = 28;
+      }
+      gctx.putImageData(img, 0, 0);
+    })();
+
+    /* ============================================================
+     *  256-ENTRY LUMINANCE LUT
+     * ============================================================ */
+    let charLUT = new Array(256).fill(' ');
+    let activeRampStr = RAMPS.CINEMA;
+
+    function rebuildLUT() {
+      const rampStr = state.glyphMode === 'custom'
+        ? (state.customRamp && state.customRamp.length > 0 ? state.customRamp : ' .@')
+        : (RAMPS[state.rampKey] || RAMPS.CINEMA);
+      activeRampStr = rampStr;
+      const len = rampStr.length;
+      const c = state.contrast;
+      const g = state.gamma;
+      const inv = state.invert;
+      for (let i = 0; i < 256; i++) {
+        let v = i / 255;
+        if (inv) v = 1 - v;
+        v = (v - 0.5) * c + 0.5;
+        v = Math.max(0, Math.min(1, v));
+        v = Math.pow(v, g);
+        const idx = Math.min(len - 1, Math.floor(v * len));
+        charLUT[i] = rampStr[idx];
+      }
+    }
+    rebuildLUT();
+
+    /* ============================================================
+     *  THERMAL FALSE-COLOR LUT (OBSIDIAN -> VIOLET -> VERMILION -> AMBER -> WHITE)
+     * ============================================================ */
+    const thermalLUT = new Array(256);
+    (function buildThermal() {
+      const stops = [
+        [0.00, [8, 4, 12]],
+        [0.25, [58, 12, 118]],
+        [0.52, [255, 46, 0]],
+        [0.78, [255, 184, 0]],
+        [1.00, [255, 250, 240]]
+      ];
+      for (let i = 0; i < 256; i++) {
+        const t = i / 255;
+        let a = stops[0], b = stops[stops.length - 1];
+        for (let s = 0; s < stops.length - 1; s++) {
+          if (t >= stops[s][0] && t <= stops[s + 1][0]) { a = stops[s]; b = stops[s + 1]; break; }
+        }
+        const f = (t - a[0]) / Math.max(0.0001, b[0] - a[0]);
+        const r = Math.round(a[1][0] + (b[1][0] - a[1][0]) * f);
+        const g = Math.round(a[1][1] + (b[1][1] - a[1][1]) * f);
+        const bl = Math.round(a[1][2] + (b[1][2] - a[1][2]) * f);
+        thermalLUT[i] = `rgb(${r},${g},${bl})`;
+      }
+    })();
+
+    /* ============================================================
+     *  CANVAS SIZING & ASPECT FRAME MATH
+     * ============================================================ */
+    let viewW = 1, viewH = 1, dpr = 1;
+    let frameRect = { x: 0, y: 0, w: 1, h: 1 };
+
+    function resize() {
+      const rect = stage.getBoundingClientRect();
+      viewW = Math.max(1, Math.floor(rect.width));
+      viewH = Math.max(1, Math.floor(rect.height));
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      outputCanvas.width = Math.floor(viewW * dpr);
+      outputCanvas.height = Math.floor(viewH * dpr);
+      outputCanvas.style.width = viewW + 'px';
+      outputCanvas.style.height = viewH + 'px';
+
+      glyphCanvas.width = viewW;
+      glyphCanvas.height = viewH;
+
+      bloomCanvas.width = Math.max(1, Math.floor(viewW * 0.25));
+      bloomCanvas.height = Math.max(1, Math.floor(viewH * 0.25));
+
+      computeFrameRect();
+      updateWipeUI();
+    }
+
+    function computeFrameRect() {
+      if (state.aspect === 'FULL') {
+        frameRect = { x: 0, y: 0, w: viewW, h: viewH };
+      } else {
+        let ratio = 9 / 16;
+        if (state.aspect === '4:5') ratio = 4 / 5;
+        if (state.aspect === '16:9') ratio = 16 / 9;
+        let fw = viewW, fh = fw / ratio;
+        if (fh > viewH) { fh = viewH; fw = fh * ratio; }
+        frameRect = { x: Math.floor((viewW - fw) * 0.5), y: Math.floor((viewH - fh) * 0.5), w: Math.floor(fw), h: Math.floor(fh) };
+      }
+      safeZonesEl.style.left = frameRect.x + 'px';
+      safeZonesEl.style.top = frameRect.y + 'px';
+      safeZonesEl.style.width = frameRect.w + 'px';
+      safeZonesEl.style.height = frameRect.h + 'px';
+    }
+
+    window.addEventListener('resize', resize);
+    resize();
+
+    /* ============================================================
+     *  DRAW SOURCE IMAGE WITH FIT MODE (COVER / CONTAIN / STRETCH)
+     * ============================================================ */
+    function getActiveSource() {
+      if (state.source === 'camera' && camEl.readyState >= 2) return { el: camEl, sw: camEl.videoWidth, sh: camEl.videoHeight };
+      if (state.source === 'video' && videoEl.readyState >= 2) return { el: videoEl, sw: videoEl.videoWidth, sh: videoEl.videoHeight };
+      return { el: demoCanvas, sw: demoCanvas.width, sh: demoCanvas.height };
+    }
+
+    function drawFitted(ctx, src, dx, dy, dw, dh) {
+      const { el, sw, sh } = src;
+      if (!sw || !sh) return;
+      if (state.fit === 'stretch') {
+        ctx.drawImage(el, 0, 0, sw, sh, dx, dy, dw, dh);
+      } else if (state.fit === 'contain') {
+        const sRatio = sw / sh;
+        const dRatio = dw / dh;
+        let rw = dw, rh = dh;
+        if (sRatio > dRatio) rh = dw / sRatio; else rw = dh * sRatio;
+        ctx.drawImage(el, 0, 0, sw, sh, dx + (dw - rw) * 0.5, dy + (dh - rh) * 0.5, rw, rh);
+      } else {
+        // cover
+        const sRatio = sw / sh;
+        const dRatio = dw / dh;
+        let sx = 0, sy = 0, sWidth = sw, sHeight = sh;
+        if (sRatio > dRatio) {
+          sWidth = sh * dRatio;
+          sx = (sw - sWidth) * 0.5;
+        } else {
+          sHeight = sw / dRatio;
+          sy = (sh - sHeight) * 0.5;
+        }
+        ctx.drawImage(el, sx, sy, sWidth, sHeight, dx, dy, dw, dh);
+      }
+    }
+
+    /* ============================================================
+     *  MAIN 60FPS RENDER LOOP
+     * ============================================================ */
+    let lastTime = performance.now();
+    let elapsed = 0;
+    let lyricCursor = 0;
+    let pulseWordIdx = 0;
+    let lastPulsePeak = 0;
+    let lastGridInfo = '64×102';
+
+    function formatTimecode(sec) {
+      const h = Math.floor(sec / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      const s = Math.floor(sec % 60);
+      const f = Math.floor((sec % 1) * 30);
+      const pad = n => String(n).padStart(2, '0');
+      return `${pad(h)}:${pad(m)}:${pad(s)}:${pad(f)}`;
+    }
+
+    function renderFrame(now) {
+      const dt = Math.min(0.05, (now - lastTime) * 0.001);
+      lastTime = now;
+      elapsed += dt;
+
+      audio.update(dt, elapsed);
+      const aAmt = state.audioAmt;
+      const bass = audio.bass * aAmt;
+      const mid = audio.mid * aAmt;
+      const high = audio.high * aAmt;
+      const peak = audio.peak * aAmt;
+
+      // Update procedural demo if active
+      if (state.source === 'demo') {
+        renderDemoFrame(elapsed, audio.bass, audio.mid, audio.high, audio.peak);
+      }
+
+      // Advance lyric cursor / pulse word
+      if (state.glyphMode === 'lyric') {
+        const shiftBoost = state.targets.shift ? (peak * 6 + mid * 2) : 0;
+        lyricCursor += dt * (2.5 + shiftBoost);
+        if (state.lyricSub === 'pulse' && audio.peak > 0.85 && lastPulsePeak <= 0.85) {
+          pulseWordIdx++;
+        }
+        lastPulsePeak = audio.peak;
+      }
+
+      const src = getActiveSource();
+      const fx = frameRect.x, fy = frameRect.y, fw = frameRect.w, fh = frameRect.h;
+
+      // Determine grid cols/rows from density slider
+      const scaleMod = state.targets.scale ? (1 - bass * 0.14) : 1;
+      const cellH = Math.max(6, state.density * scaleMod);
+      const cellW = cellH * 0.62 * state.spacing;
+      const cols = Math.max(24, Math.min(138, Math.floor(fw / cellW)));
+      const rows = Math.max(16, Math.min(120, Math.floor(fh / cellH)));
+      lastGridInfo = `${cols}×${rows}`;
+
+      if (sampleCanvas.width !== cols || sampleCanvas.height !== rows) {
+        sampleCanvas.width = cols;
+        sampleCanvas.height = rows;
+      }
+      sampleCtx.fillStyle = '#000';
+      sampleCtx.fillRect(0, 0, cols, rows);
+      drawFitted(sampleCtx, src, 0, 0, cols, rows);
+      const imgData = sampleCtx.getImageData(0, 0, cols, rows).data;
+
+      // Prepare lyric text
+      const lyricSrc = (state.lyricText || DEFAULT_LYRIC).replace(/\s+/g, ' ');
+      const lyricWords = lyricSrc.trim().split(' ').filter(Boolean);
+      const activePulseWord = lyricWords.length ? (lyricWords[pulseWordIdx % lyricWords.length] + ' ') : 'GLYPH ';
+      const streamOffset = Math.floor(lyricCursor);
+
+      // Render glyph layer onto glyphCanvas (NO shadowBlur in loop!)
+      glyphCtx.fillStyle = '#000';
+      glyphCtx.fillRect(0, 0, viewW, viewH);
+      glyphCtx.clearRect(fx, fy, fw, fh);
+
+      const fontSize = Math.ceil(cellH * 1.08);
+      glyphCtx.font = `600 ${fontSize}px ${getComputedStyle(document.documentElement).getPropertyValue('--font-mono')}`;
+      glyphCtx.textBaseline = 'top';
+      glyphCtx.textAlign = 'left';
+
+      const glitchAmt = (state.targets.glitch && peak > 0.35) ? peak : 0;
+      const useBatchSolid = (state.colorMode === 'solid');
+
+      if (useBatchSolid) {
+        glyphCtx.fillStyle = state.fg;
+        for (let r = 0; r < rows; r++) {
+          let rowStr = '';
+          const rowOff = r * cols * 4;
+          for (let c = 0; c < cols; c++) {
+            const p = rowOff + c * 4;
+            const lum = Math.min(255, (imgData[p] * 0.299 + imgData[p + 1] * 0.587 + imgData[p + 2] * 0.114) | 0);
+            if (state.glyphMode === 'lyric') {
+              const norm = state.invert ? (1 - lum / 255) : (lum / 255);
+              if (norm > state.lyricThreshold) {
+                const idx = state.lyricSub === 'pulse'
+                  ? ((r * cols + c + streamOffset) % activePulseWord.length)
+                  : ((r * cols + c + streamOffset) % lyricSrc.length);
+                rowStr += lyricSrc[idx] !== undefined && state.lyricSub !== 'pulse'
+                  ? lyricSrc[idx]
+                  : activePulseWord[idx % activePulseWord.length];
+              } else {
+                rowStr += ' ';
+              }
+            } else {
+              rowStr += charLUT[lum];
+            }
+          }
+          const sliceJitter = (glitchAmt > 0 && Math.random() < glitchAmt * 0.45) ? (Math.random() - 0.5) * glitchAmt * 34 : 0;
+          glyphCtx.fillText(rowStr, fx + sliceJitter, fy + r * cellH);
+        }
+      } else {
+        // TrueColor or Thermal per-cell draw (fast quantized)
+        for (let r = 0; r < rows; r++) {
+          const rowOff = r * cols * 4;
+          const sliceJitter = (glitchAmt > 0 && Math.random() < glitchAmt * 0.45) ? (Math.random() - 0.5) * glitchAmt * 34 : 0;
+          const y = fy + r * cellH;
+          for (let c = 0; c < cols; c++) {
+            const p = rowOff + c * 4;
+            const R = imgData[p], G = imgData[p + 1], B = imgData[p + 2];
+            const lum = Math.min(255, (R * 0.299 + G * 0.587 + B * 0.114) | 0);
+            let ch = ' ';
+            if (state.glyphMode === 'lyric') {
+              const norm = state.invert ? (1 - lum / 255) : (lum / 255);
+              if (norm > state.lyricThreshold) {
+                ch = state.lyricSub === 'pulse'
+                  ? activePulseWord[(r * cols + c + streamOffset) % activePulseWord.length]
+                  : lyricSrc[(r * cols + c + streamOffset) % lyricSrc.length];
+              }
+            } else {
+              ch = charLUT[lum];
+            }
+            if (ch === ' ') continue;
+            if (state.colorMode === 'thermal') {
+              glyphCtx.fillStyle = thermalLUT[lum];
+            } else {
+              // Auto-boost saturation for CHROMA.TRUE
+              const br = Math.min(255, Math.floor(R * 1.25));
+              const bg = Math.min(255, Math.floor(G * 1.25));
+              const bb = Math.min(255, Math.floor(B * 1.25));
+              glyphCtx.fillStyle = `rgb(${br},${bg},${bb})`;
+            }
+            glyphCtx.fillText(ch, fx + c * cellW + sliceJitter, y);
+          }
+        }
+      }
+
+      // Main output composition
+      outCtx.save();
+      outCtx.scale(dpr, dpr);
+      outCtx.fillStyle = state.bg;
+      outCtx.fillRect(0, 0, viewW, viewH);
+
+      // Clip to aspect frame
+      outCtx.save();
+      outCtx.beginPath();
+      outCtx.rect(fx, fy, fw, fh);
+      outCtx.clip();
+
+      // 1. Optional Raw Video Underlay
+      if (state.underlay > 0.01) {
+        outCtx.globalAlpha = state.underlay;
+        drawFitted(outCtx, src, fx, fy, fw, fh);
+        outCtx.globalAlpha = 1;
+      }
+
+      // 2. Background Dim
+      if (state.bgDim > 0.01) {
+        outCtx.fillStyle = `rgba(0,0,0,${state.bgDim})`;
+        outCtx.fillRect(fx, fy, fw, fh);
+      }
+
+      // 3. Glyph layer with blend mode
+      outCtx.globalCompositeOperation = state.blend || 'screen';
+      const chromaPx = (state.chroma * 10) + (glitchAmt * 8);
+      if (chromaPx > 0.6) {
+        outCtx.globalAlpha = 0.72;
+        outCtx.drawImage(glyphCanvas, -chromaPx, 0);
+        outCtx.drawImage(glyphCanvas, chromaPx, 0);
+        outCtx.globalAlpha = 1;
+      }
+      outCtx.drawImage(glyphCanvas, 0, 0);
+
+      // 4. Quarter-res Phosphor Bloom (fast, Safari-safe)
+      const bloomAmt = Math.min(1, state.bloom + (state.targets.bloom ? peak * 0.35 : 0));
+      if (bloomAmt > 0.04) {
+        bloomCtx.clearRect(0, 0, bloomCanvas.width, bloomCanvas.height);
+        bloomCtx.drawImage(glyphCanvas, 0, 0, bloomCanvas.width, bloomCanvas.height);
+        outCtx.globalCompositeOperation = 'lighter';
+        outCtx.globalAlpha = bloomAmt * 0.48;
+        outCtx.drawImage(bloomCanvas, 0, 0, viewW, viewH);
+        outCtx.globalAlpha = 1;
+      }
+
+      outCtx.globalCompositeOperation = 'source-over';
+
+      // 5. CRT Scanlines
+      if (state.scanlines > 0.02) {
+        outCtx.fillStyle = `rgba(0,0,0,${state.scanlines * 0.55})`;
+        for (let y = fy; y < fy + fh; y += 3) {
+          outCtx.fillRect(fx, y, fw, 1);
+        }
+      }
+
+      // 6. Procedural analog film grain
+      if (state.grain > 0.02) {
+        outCtx.globalAlpha = state.grain * 0.7;
+        const ox = Math.floor(Math.random() * 160);
+        const oy = Math.floor(Math.random() * 160);
+        const pat = outCtx.createPattern(grainCanvas, 'repeat');
+        outCtx.save();
+        outCtx.translate(-ox, -oy);
+        outCtx.fillStyle = pat;
+        outCtx.fillRect(fx + ox, fy + oy, fw, fh);
+        outCtx.restore();
+        outCtx.globalAlpha = 1;
+      }
+
+      // 7. Interactive RAW | GLYPH razor wipe (left side shows raw footage)
+      if (state.wipeActive) {
+        const splitX = fx + fw * state.wipePos;
+        outCtx.save();
+        outCtx.beginPath();
+        outCtx.rect(fx, fy, splitX - fx, fh);
+        outCtx.clip();
+        outCtx.fillStyle = '#000';
+        outCtx.fillRect(fx, fy, fw, fh);
+        drawFitted(outCtx, src, fx, fy, fw, fh);
+        outCtx.restore();
+      }
+
+      // 8. Optional CAM HUD overlay
+      if (state.camHud && (!state.recording || state.burnHud)) {
+        drawCamHud(outCtx, fx, fy, fw, fh);
+      }
+
+      outCtx.restore(); // frame clip
+      outCtx.restore(); // dpr scale
+
+      // Update live FFT visualizer inside Audio tab
+      if (state.sheetOpen) renderFFT();
+
+      // Update video scrubber UI
+      if (state.source === 'video' && videoEl.duration > 0) {
+        const fmt = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+        $('videoTimeLabel').textContent = `${fmt(videoEl.currentTime)} / ${fmt(videoEl.duration)}`;
+        if (!scrubbing) {
+          $('scrubSlider').value = Math.floor((videoEl.currentTime / videoEl.duration) * 1000);
+        }
+      }
+
+      requestAnimationFrame(renderFrame);
+    }
+
+    function drawCamHud(ctx, fx, fy, fw, fh) {
+      const m = 18;
+      const b = 14;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(242,240,234,0.55)';
+      ctx.lineWidth = 1.5;
+      // Corner brackets
+      ctx.beginPath();
+      ctx.moveTo(fx + m, fy + m + b); ctx.lineTo(fx + m, fy + m); ctx.lineTo(fx + m + b, fy + m);
+      ctx.moveTo(fx + fw - m - b, fy + m); ctx.lineTo(fx + fw - m, fy + m); ctx.lineTo(fx + fw - m, fy + m + b);
+      ctx.moveTo(fx + m, fy + fh - m - b); ctx.lineTo(fx + m, fy + fh - m); ctx.lineTo(fx + m + b, fy + fh - m);
+      ctx.moveTo(fx + fw - m - b, fy + fh - m); ctx.lineTo(fx + fw - m, fy + fh - m); ctx.lineTo(fx + fw - m, fy + fh - m - b);
+      ctx.stroke();
+
+      ctx.font = `600 10px ${getComputedStyle(document.documentElement).getPropertyValue('--font-mono')}`;
+      ctx.fillStyle = 'rgba(242,240,234,0.82)';
+      ctx.fillText(`TC ${formatTimecode(elapsed)}`, fx + m + 8, fy + m + 16);
+      ctx.textAlign = 'right';
+      ctx.fillText(`GRID ${lastGridInfo}`, fx + fw - m - 8, fy + m + 16);
+      ctx.textAlign = 'left';
+      ctx.fillText(state.hudStamp || 'GLYPH.RAW', fx + m + 8, fy + fh - m - 10);
+      ctx.restore();
+    }
+
+    function renderFFT() {
+      const w = fftCanvas.width = fftCanvas.clientWidth || 300;
+      const h = fftCanvas.height = fftCanvas.clientHeight || 52;
+      fftCtx.clearRect(0, 0, w, h);
+      const bars = 42;
+      const bw = w / bars;
+      for (let i = 0; i < bars; i++) {
+        const val = audio.data[i] / 255;
+        const bh = Math.max(2, val * (h - 8));
+        fftCtx.fillStyle = val > 0.72 ? '#FF2E00' : 'rgba(242,240,234,0.75)';
+        fftCtx.fillRect(i * bw + 1, h - bh - 4, bw - 2, bh);
+      }
+      $('barBass').style.width = `${Math.round(audio.bass * 100)}%`;
+      $('barMid').style.width = `${Math.round(audio.mid * 100)}%`;
+      $('barHigh').style.width = `${Math.round(audio.high * 100)}%`;
+      $('pipBass').classList.toggle('hot', audio.bass > 0.58);
+      $('pipMid').classList.toggle('hot', audio.mid > 0.55);
+      $('pipHigh').classList.toggle('hot', audio.high > 0.5);
+    }
+
+    /* ============================================================
+     *  WIPE HANDLE DRAG (Pointer events + touch-action: none)
+     * ============================================================ */
+    function updateWipeUI() {
+      wipeOverlay.classList.toggle('active', state.wipeActive);
+      $('wipeBtn').classList.toggle('active', state.wipeActive);
+      const x = frameRect.x + frameRect.w * state.wipePos;
+      wipeLine.style.left = x + 'px';
+      wipeHandle.style.left = x + 'px';
+      wipeTagLeft.style.opacity = state.wipePos > 0.14 ? '1' : '0';
+      wipeTagRight.style.opacity = state.wipePos < 0.86 ? '1' : '0';
+    }
+
+    let draggingWipe = false;
+    wipeHandle.addEventListener('pointerdown', e => {
+      draggingWipe = true;
+      wipeHandle.setPointerCapture(e.pointerId);
+      e.stopPropagation();
+    });
+    wipeHandle.addEventListener('pointermove', e => {
+      if (!draggingWipe) return;
+      const rect = stage.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      state.wipePos = Math.max(0.04, Math.min(0.96, (px - frameRect.x) / frameRect.w));
+      updateWipeUI();
+    });
+    wipeHandle.addEventListener('pointerup', () => draggingWipe = false);
+    wipeHandle.addEventListener('pointercancel', () => draggingWipe = false);
+
+    /* ============================================================
+     *  SOURCE SWITCHERS (UPLOAD, CAMERA, DEMO)
+     * ============================================================ */
+    let activeObjectUrl = null;
+    let camStream = null;
+
+    function stopCamera() {
+      if (camStream) {
+        camStream.getTracks().forEach(tr => tr.stop());
+        camStream = null;
+      }
+      camEl.srcObject = null;
+      $('flipCamBtn').style.display = 'none';
+    }
+
+    function setSource(srcName) {
+      state.source = srcName;
+      $('srcBadge').textContent = srcName.toUpperCase();
+      $('videoControls').classList.toggle('visible', srcName === 'video');
+      $('launchBadge').classList.add('dismissed');
+      if (srcName !== 'camera') stopCamera();
+    }
+
+    fileInput.addEventListener('change', e => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      if (activeObjectUrl) URL.revokeObjectURL(activeObjectUrl);
+      activeObjectUrl = URL.createObjectURL(file);
+      videoEl.src = activeObjectUrl;
+      videoEl.muted = state.muted;
+      videoEl.play().then(() => {
+        audio.attachVideo(videoEl);
+        setSource('video');
+        toast('VIDEO LOADED');
+      }).catch(() => {
+        videoEl.muted = true;
+        state.muted = true;
+        videoEl.play().catch(() => {});
+        audio.attachVideo(videoEl);
+        setSource('video');
+        toast('TAP SPEAKER FOR AUDIO');
+      });
+      fileInput.value = '';
+    });
+
+    async function startCamera(facing = state.facingMode) {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        toast('CAMERA NOT SUPPORTED');
+        return;
+      }
+      stopCamera();
+      try {
+        camStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: facing },
+          audio: false
+        });
+        camEl.srcObject = camStream;
+        await camEl.play();
+        state.facingMode = facing;
+        $('flipCamBtn').style.display = 'inline-flex';
+        setSource('camera');
+        toast(facing === 'user' ? 'FRONT CAMERA' : 'REAR CAMERA');
+      } catch (err) {
+        toast('CAMERA PERMISSION DENIED');
+      }
+    }
+
+    /* ============================================================
+     *  RECORDING & EXPORT PIPELINE (iOS Safari MP4-first)
+     * ============================================================ */
+    let mediaRecorder = null;
+    let recordedChunks = [];
+    let recStartTime = 0;
+    let recTimerInt = null;
+    let lastExportBlob = null;
+    let lastExportMime = 'video/mp4';
+    let lastExportExt = 'mp4';
+
+    function pickMimeType() {
+      const candidates = [
+        'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+        'video/mp4',
+        'video/webm;codecs=vp9,opus',
+        'video/webm'
+      ];
+      if (!window.MediaRecorder) return '';
+      for (const m of candidates) {
+        if (MediaRecorder.isTypeSupported(m)) return m;
+      }
+      return '';
+    }
+
+    function toggleRecord() {
+      if (state.recording) stopRecord();
+      else startRecord();
+    }
+
+    function startRecord() {
+      if (!window.MediaRecorder || !outputCanvas.captureStream) {
+        toast('RECORDING NOT SUPPORTED');
+        return;
+      }
+      audio.ensure();
+      const stream = outputCanvas.captureStream(30);
+      const aTrack = audio.getAudioTrack();
+      if (aTrack) stream.addTrack(aTrack);
+
+      const mime = pickMimeType();
+      try {
+        mediaRecorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+      } catch (err) {
+        toast('REC INIT FAILED');
+        return;
+      }
+      lastExportMime = mediaRecorder.mimeType || mime || 'video/webm';
+      lastExportExt = lastExportMime.includes('mp4') ? 'mp4' : 'webm';
+      recordedChunks = [];
+      mediaRecorder.ondataavailable = e => {
+        if (e.data && e.data.size > 0) recordedChunks.push(e.data);
+      };
+      mediaRecorder.onstop = showExportModal;
+      mediaRecorder.start(200);
+
+      state.recording = true;
+      recStartTime = performance.now();
+      $('shutterBtn').classList.add('recording');
+      $('recPill').classList.add('visible');
+      const circ = 226.19;
+      recTimerInt = setInterval(() => {
+        const s = (performance.now() - recStartTime) / 1000;
+        const m = Math.floor(s / 60);
+        const rem = (s % 60).toFixed(1).padStart(4, '0');
+        $('recTimer').textContent = `${String(m).padStart(2, '0')}:${rem}`;
+        const pct = Math.min(1, s / 60);
+        $('shutterProgress').style.strokeDashoffset = String(circ * (1 - pct));
+      }, 100);
+      toast('RECORDING');
+    }
+
+    function stopRecord() {
+      if (!mediaRecorder || mediaRecorder.state === 'inactive') return;
+      mediaRecorder.stop();
+      state.recording = false;
+      clearInterval(recTimerInt);
+      $('shutterBtn').classList.remove('recording');
+      $('recPill').classList.remove('visible');
+      $('shutterProgress').style.strokeDashoffset = '226.19';
+    }
+
+    function showExportModal() {
+      const blob = new Blob(recordedChunks, { type: lastExportMime });
+      lastExportBlob = blob;
+      const url = URL.createObjectURL(blob);
+      const pv = $('exportPreview');
+      pv.src = url;
+      const mb = (blob.size / (1024 * 1024)).toFixed(2);
+      const dur = ((performance.now() - recStartTime) / 1000).toFixed(1);
+      $('exportMeta').innerHTML = `<span>${lastExportExt.toUpperCase()}</span><span>·</span><span>${dur}S</span><span>·</span><span>${mb} MB</span><span>·</span><span>${lastGridInfo}</span>`;
+      $('exportModal').classList.add('open');
+      pv.play().catch(() => {});
+    }
+
+    async function shareExport() {
+      if (!lastExportBlob) return;
+      const file = new File([lastExportBlob], `glyph-raw-${Date.now()}.${lastExportExt}`, { type: lastExportMime });
+      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], title: 'GLYPH.RAW' });
+          toast('SHARED');
+          return;
+        } catch (_) {}
+      }
+      downloadExport();
+    }
+
+    function downloadExport() {
+      if (!lastExportBlob) return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(lastExportBlob);
+      a.download = `glyph-raw-${Date.now()}.${lastExportExt}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      toast('DOWNLOADED');
+    }
+
+    function snapPNG() {
+      outputCanvas.toBlob(async blob => {
+        if (!blob) return;
+        const file = new File([blob], `glyph-raw-${Date.now()}.png`, { type: 'image/png' });
+        if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+          try {
+            await navigator.share({ files: [file], title: 'GLYPH.RAW Frame' });
+            return;
+          } catch (_) {}
+        }
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = file.name;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        toast('PNG SAVED');
+      }, 'image/png');
+    }
+
+    /* ============================================================
+     *  UI BUILD & BINDINGS
+     * ============================================================ */
+    function applyPreset(id, notify = true) {
+      const p = PRESETS.find(x => x.id === id);
+      if (!p) return;
+      state.presetId = p.id;
+      state.fg = p.fg; state.bg = p.bg;
+      state.rampKey = p.ramp;
+      state.blend = p.blend;
+      state.colorMode = p.colorMode;
+      state.underlay = p.underlay; state.bgDim = p.bgDim;
+      state.contrast = p.contrast; state.gamma = p.gamma;
+      state.bloom = p.bloom; state.chroma = p.chroma;
+      state.scanlines = p.scanlines; state.grain = p.grain;
+      rebuildLUT();
+      syncUI();
+      saveState();
+      if (notify) toast(`LOOK: ${p.name}`);
+    }
+
+    function buildPresetGrid() {
+      const grid = $('presetGrid');
+      grid.innerHTML = '';
+      PRESETS.forEach(p => {
+        const btn = document.createElement('button');
+        btn.className = 'preset-card' + (state.presetId === p.id ? ' active' : '');
+        btn.dataset.id = p.id;
+        btn.innerHTML = `<div class="preset-swatch" style="background:${p.swatchBg};color:${p.swatchFg}">${p.swatchGlyph}</div><span class="preset-name">${p.name}</span>`;
+        btn.addEventListener('click', () => applyPreset(p.id));
+        grid.appendChild(btn);
+      });
+    }
+
+    function buildRampChips() {
+      const row = $('rampChips');
+      row.innerHTML = '';
+      Object.keys(RAMPS).forEach(k => {
+        const btn = document.createElement('button');
+        btn.className = 'chip' + (state.rampKey === k ? ' active' : '');
+        btn.textContent = k;
+        btn.addEventListener('click', () => {
+          state.rampKey = k;
+          state.glyphMode = 'ramp';
+          rebuildLUT();
+          syncUI();
+          saveState();
+        });
+        row.appendChild(btn);
+      });
+    }
+
+    function syncUI() {
+      document.querySelectorAll('.preset-card').forEach(c => c.classList.toggle('active', c.dataset.id === state.presetId));
+      const ap = PRESETS.find(x => x.id === state.presetId);
+      $('presetLabel').textContent = ap ? ap.name : 'CUSTOM';
+
+      document.querySelectorAll('#rampChips .chip').forEach(c => c.classList.toggle('active', c.textContent === state.rampKey));
+      document.querySelectorAll('#glyphModeSeg button').forEach(b => b.classList.toggle('active', b.dataset.mode === state.glyphMode));
+      $('modeRampPanel').style.display = state.glyphMode === 'ramp' ? 'flex' : 'none';
+      $('modeLyricPanel').style.display = state.glyphMode === 'lyric' ? 'flex' : 'none';
+      $('modeCustomPanel').style.display = state.glyphMode === 'custom' ? 'flex' : 'none';
+
+      $('lyricInput').value = state.lyricText;
+      $('lyricThreshSlider').value = state.lyricThreshold;
+      $('lyricThreshVal').textContent = Number(state.lyricThreshold).toFixed(2);
+      $('customRampInput').value = state.customRamp;
+      $('customRampPreview').textContent = state.customRamp || ' .oO0@';
+
+      $('densitySlider').value = state.density; $('densityVal').textContent = `${state.density}px`;
+      $('spacingSlider').value = state.spacing; $('spacingVal').textContent = Number(state.spacing).toFixed(2);
+      $('contrastSlider').value = state.contrast; $('contrastVal').textContent = Number(state.contrast).toFixed(2);
+      $('gammaSlider').value = state.gamma; $('gammaVal').textContent = Number(state.gamma).toFixed(2);
+      $('invertToggle').classList.toggle('active', state.invert);
+
+      document.querySelectorAll('#blendChips .chip').forEach(c => c.classList.toggle('active', c.dataset.blend === state.blend));
+      $('underlaySlider').value = state.underlay; $('underlayVal').textContent = `${Math.round(state.underlay * 100)}%`;
+      $('bgDimSlider').value = state.bgDim; $('bgDimVal').textContent = `${Math.round(state.bgDim * 100)}%`;
+      $('bloomSlider').value = state.bloom; $('bloomVal').textContent = `${Math.round(state.bloom * 100)}%`;
+      $('chromaSlider').value = state.chroma; $('chromaVal').textContent = `${Math.round(state.chroma * 100)}%`;
+      $('scanlinesSlider').value = state.scanlines; $('scanlinesVal').textContent = `${Math.round(state.scanlines * 100)}%`;
+      $('grainSlider').value = state.grain; $('grainVal').textContent = `${Math.round(state.grain * 100)}%`;
+      $('fgColorPicker').value = state.fg;
+      $('bgColorPicker').value = state.bg;
+      $('hudStampInput').value = state.hudStamp;
+    }
+
+    buildPresetGrid();
+    buildRampChips();
+    syncUI();
+
+    function setSheetOpen(open) {
+      state.sheetOpen = open;
+      $('studioSheet').classList.toggle('open', open);
+      $('tuneBtn').classList.toggle('active', open);
+      document.body.classList.toggle('sheet-open', open);
+      if (open) $('launchBadge').classList.add('dismissed');
+      setTimeout(resize, 360);
+    }
+
+    // Primary dock & launch bindings
+    $('launchRollBtn').onclick = () => fileInput.click();
+    $('rollDockBtn').onclick = () => fileInput.click();
+    $('srcUploadBtn').onclick = () => fileInput.click();
+    $('launchCamBtn').onclick = () => startCamera(state.facingMode);
+    $('srcCamBtn').onclick = () => startCamera(state.facingMode);
+    $('srcDemoBtn').onclick = () => { setSource('demo'); toast('DEMO SIGNAL'); };
+    $('launchTuneBtn').onclick = () => setSheetOpen(true);
+    $('tuneBtn').onclick = () => setSheetOpen(!state.sheetOpen);
+    $('sheetCloseBtn').onclick = () => setSheetOpen(false);
+    $('flipCamBtn').onclick = () => startCamera(state.facingMode === 'user' ? 'environment' : 'user');
+
+    $('wipeBtn').onclick = () => {
+      state.wipeActive = !state.wipeActive;
+      updateWipeUI();
+    };
+    $('shutterBtn').onclick = toggleRecord;
+    $('snapBtn').onclick = snapPNG;
+    $('zenBtn').onclick = () => {
+      state.zen = !state.zen;
+      document.body.classList.toggle('zen', state.zen);
+    };
+
+    stage.addEventListener('click', () => {
+      if (state.zen) {
+        state.zen = false;
+        document.body.classList.remove('zen');
+      }
+    });
+
+    // Double-tap canvas to toggle wipe
+    let lastTap = 0;
+    stage.addEventListener('touchend', e => {
+      const now = Date.now();
+      if (now - lastTap < 280 && !draggingWipe) {
+        state.wipeActive = !state.wipeActive;
+        updateWipeUI();
+      }
+      lastTap = now;
+    }, { passive: true });
+
+    // Mute/unmute
+    $('muteBtn').onclick = () => {
+      audio.ensure();
+      state.muted = !state.muted;
+      videoEl.muted = state.muted;
+      if (audio.gain && state.audioSrc !== 'mic') audio.gain.gain.value = state.muted ? 0 : 1;
+      $('muteBtn').classList.toggle('active', !state.muted);
+      toast(state.muted ? 'AUDIO MUTED' : 'AUDIO LIVE');
+    };
+
+    // Tabs
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+        btn.classList.add('active');
+        $('tab-' + btn.dataset.tab).classList.add('active');
+      });
+    });
+
+    // Aspect & Fit chips
+    document.querySelectorAll('#aspectChips .chip').forEach(c => {
+      c.addEventListener('click', () => {
+        state.aspect = c.dataset.aspect;
+        document.querySelectorAll('#aspectChips .chip').forEach(x => x.classList.toggle('active', x === c));
+        computeFrameRect();
+        updateWipeUI();
+      });
+    });
+    document.querySelectorAll('#fitChips .chip').forEach(c => {
+      c.addEventListener('click', () => {
+        state.fit = c.dataset.fit;
+        document.querySelectorAll('#fitChips .chip').forEach(x => x.classList.toggle('active', x === c));
+      });
+    });
+
+    // Overlays
+    $('safeZonesToggle').onclick = function() {
+      state.safeZones = !state.safeZones;
+      this.classList.toggle('active', state.safeZones);
+      safeZonesEl.classList.toggle('visible', state.safeZones);
+    };
+    $('camHudToggle').onclick = function() {
+      state.camHud = !state.camHud;
+      this.classList.toggle('active', state.camHud);
+    };
+    $('burnHudToggle').onclick = function() {
+      state.burnHud = !state.burnHud;
+      this.classList.toggle('active', state.burnHud);
+    };
+    $('hudStampInput').addEventListener('input', e => {
+      state.hudStamp = e.target.value;
+      saveState();
+    });
+
+    // Video playback controls
+    let scrubbing = false;
+    $('scrubSlider').addEventListener('pointerdown', () => scrubbing = true);
+    $('scrubSlider').addEventListener('pointerup', () => scrubbing = false);
+    $('scrubSlider').addEventListener('input', e => {
+      if (videoEl.duration > 0) {
+        videoEl.currentTime = (Number(e.target.value) / 1000) * videoEl.duration;
+      }
+    });
+    $('playPauseBtn').onclick = () => {
+      if (videoEl.paused) { videoEl.play().catch(() => {}); $('playPauseBtn').textContent = 'PAUSE'; }
+      else { videoEl.pause(); $('playPauseBtn').textContent = 'PLAY'; }
+    };
+    document.querySelectorAll('#speedChips .chip').forEach(c => {
+      c.addEventListener('click', () => {
+        videoEl.playbackRate = Number(c.dataset.speed);
+        document.querySelectorAll('#speedChips .chip').forEach(x => x.classList.toggle('active', x === c));
+      });
+    });
+
+    // Glyph Mode & editors
+    document.querySelectorAll('#glyphModeSeg button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.glyphMode = btn.dataset.mode;
+        rebuildLUT();
+        syncUI();
+        saveState();
+      });
+    });
+    $('lyricInput').addEventListener('input', e => { state.lyricText = e.target.value; saveState(); });
+    document.querySelectorAll('#lyricSubChips .chip').forEach(c => {
+      c.addEventListener('click', () => {
+        state.lyricSub = c.dataset.sub;
+        document.querySelectorAll('#lyricSubChips .chip').forEach(x => x.classList.toggle('active', x === c));
+        saveState();
+      });
+    });
+    $('lyricThreshSlider').addEventListener('input', e => {
+      state.lyricThreshold = Number(e.target.value);
+      $('lyricThreshVal').textContent = state.lyricThreshold.toFixed(2);
+      saveState();
+    });
+    $('customRampInput').addEventListener('input', e => {
+      state.customRamp = e.target.value;
+      $('customRampPreview').textContent = e.target.value || ' .oO0@';
+      rebuildLUT();
+      saveState();
+    });
+
+    // Glyph sliders
+    $('densitySlider').addEventListener('input', e => { state.density = Number(e.target.value); $('densityVal').textContent = `${state.density}px`; saveState(); });
+    $('spacingSlider').addEventListener('input', e => { state.spacing = Number(e.target.value); $('spacingVal').textContent = state.spacing.toFixed(2); saveState(); });
+    $('contrastSlider').addEventListener('input', e => { state.contrast = Number(e.target.value); $('contrastVal').textContent = state.contrast.toFixed(2); rebuildLUT(); saveState(); });
+    $('gammaSlider').addEventListener('input', e => { state.gamma = Number(e.target.value); $('gammaVal').textContent = state.gamma.toFixed(2); rebuildLUT(); saveState(); });
+    $('invertToggle').onclick = () => { state.invert = !state.invert; rebuildLUT(); syncUI(); saveState(); };
+
+    // Audio controls
+    document.querySelectorAll('#audioSrcSeg button').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const mode = btn.dataset.asrc;
+        if (mode === 'mic') {
+          const ok = await audio.setMicEnabled(true);
+          if (!ok) return;
+          toast('LIVE MIC ACTIVE');
+        } else {
+          await audio.setMicEnabled(false);
+          toast('VIDEO / DEMO AUDIO');
+        }
+        state.audioSrc = mode;
+        document.querySelectorAll('#audioSrcSeg button').forEach(b => b.classList.toggle('active', b.dataset.asrc === mode));
+      });
+    });
+    $('audioAmtSlider').addEventListener('input', e => { state.audioAmt = Number(e.target.value); $('audioAmtVal').textContent = `${Math.round(state.audioAmt * 100)}%`; });
+    $('audioSensSlider').addEventListener('input', e => { state.audioSens = Number(e.target.value); $('audioSensVal').textContent = state.audioSens.toFixed(2); });
+    document.querySelectorAll('#audioTargets .chip').forEach(c => {
+      c.addEventListener('click', () => {
+        const k = c.dataset.target;
+        state.targets[k] = !state.targets[k];
+        c.classList.toggle('active', state.targets[k]);
+      });
+    });
+
+    // Grade controls
+    document.querySelectorAll('#blendChips .chip').forEach(c => {
+      c.addEventListener('click', () => {
+        state.blend = c.dataset.blend;
+        document.querySelectorAll('#blendChips .chip').forEach(x => x.classList.toggle('active', x === c));
+        saveState();
+      });
+    });
+    $('underlaySlider').addEventListener('input', e => { state.underlay = Number(e.target.value); $('underlayVal').textContent = `${Math.round(state.underlay * 100)}%`; saveState(); });
+    $('bgDimSlider').addEventListener('input', e => { state.bgDim = Number(e.target.value); $('bgDimVal').textContent = `${Math.round(state.bgDim * 100)}%`; saveState(); });
+    $('bloomSlider').addEventListener('input', e => { state.bloom = Number(e.target.value); $('bloomVal').textContent = `${Math.round(state.bloom * 100)}%`; saveState(); });
+    $('chromaSlider').addEventListener('input', e => { state.chroma = Number(e.target.value); $('chromaVal').textContent = `${Math.round(state.chroma * 100)}%`; saveState(); });
+    $('scanlinesSlider').addEventListener('input', e => { state.scanlines = Number(e.target.value); $('scanlinesVal').textContent = `${Math.round(state.scanlines * 100)}%`; saveState(); });
+    $('grainSlider').addEventListener('input', e => { state.grain = Number(e.target.value); $('grainVal').textContent = `${Math.round(state.grain * 100)}%`; saveState(); });
+    $('fgColorPicker').addEventListener('input', e => { state.fg = e.target.value; state.colorMode = 'solid'; saveState(); });
+    $('bgColorPicker').addEventListener('input', e => { state.bg = e.target.value; saveState(); });
+    $('resetColorsBtn').onclick = () => {
+      const p = PRESETS.find(x => x.id === state.presetId) || PRESETS[0];
+      state.fg = p.fg; state.bg = p.bg; state.colorMode = p.colorMode;
+      syncUI(); saveState(); toast('PALETTE RESET');
+    };
+
+    // Modals
+    $('exportCloseBtn').onclick = () => $('exportModal').classList.remove('open');
+    $('discardExportBtn').onclick = () => $('exportModal').classList.remove('open');
+    $('shareExportBtn').onclick = shareExport;
+    $('downloadExportBtn').onclick = downloadExport;
+
+    $('helpBtn').onclick = () => $('helpModal').classList.add('open');
+    $('helpCloseBtn').onclick = () => $('helpModal').classList.remove('open');
+    $('helpDoneBtn').onclick = () => $('helpModal').classList.remove('open');
+
+    // Keyboard shortcuts
+    window.addEventListener('keydown', e => {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (state.source === 'video') $('playPauseBtn').click();
+      } else if (e.key === 'c' || e.key === 'C') {
+        $('wipeBtn').click();
+      } else if (e.key === 'r' || e.key === 'R') {
+        toggleRecord();
+      } else if (e.key === 'h' || e.key === 'H') {
+        $('zenBtn').click();
+      } else if (e.key >= '1' && e.key <= '6') {
+        const idx = Number(e.key) - 1;
+        if (PRESETS[idx]) applyPreset(PRESETS[idx].id);
+      }
+    });
+
+    // Start 60fps loop
+    requestAnimationFrame(renderFrame);
+  })();
+  </script>
+</body>
+</html>
